@@ -57,10 +57,27 @@ class PersistentJobRepository(private val storageFile: File) : JobRepository {
         }
         val temporaryFile = File(storageFile.parentFile ?: File("."), "${storageFile.name}.tmp")
         temporaryFile.writeText(content)
-        if (storageFile.exists()) storageFile.delete()
-        if (!temporaryFile.renameTo(storageFile)) {
-            storageFile.writeText(content)
-            temporaryFile.delete()
+        try {
+            java.nio.file.Files.move(
+                temporaryFile.toPath(),
+                storageFile.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (atomicMoveException: Exception) {
+            try {
+                java.nio.file.Files.move(
+                    temporaryFile.toPath(),
+                    storageFile.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (moveException: Exception) {
+                if (storageFile.exists()) storageFile.delete()
+                if (!temporaryFile.renameTo(storageFile)) {
+                    storageFile.writeText(content)
+                    temporaryFile.delete()
+                }
+            }
         }
     }
 
