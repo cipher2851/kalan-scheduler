@@ -153,7 +153,7 @@ class JobBatch(
 
                     if (status == JobStatus.COMPLETED) {
                         executedJobs.add(jobId)
-                        runNextJob()
+                        CompletableFuture.runAsync { runNextJob() }
                     } else {
                         if (status == JobStatus.RUNNING) {
                             try {
