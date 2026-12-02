@@ -8,7 +8,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * A global audit log that tracks executions across all jobs in the scheduler.
  * This provides a system-wide timeline of what ran, when, and with what outcome.
  */
-class JobExecutionAuditLog(private val maxLogSize: Int = 1000) {
+class JobExecutionAuditLog(maxLogSize: Int = 1000) {
+    private val maxLogSize: Int = maxLogSize.coerceAtLeast(0)
     private val logs = ConcurrentLinkedDeque<AuditEntry>()
     private val totalProcessed = AtomicInteger(0)
 
@@ -33,12 +34,13 @@ class JobExecutionAuditLog(private val maxLogSize: Int = 1000) {
         totalProcessed.incrementAndGet()
 
         // Maintain a sliding window of the last N executions
-        while (logs.size > maxLogSize) {
+        while (logs.size > maxLogSize && logs.isNotEmpty()) {
             logs.removeLast()
         }
     }
 
     fun getRecentEntries(limit: Int = 100): List<AuditEntry> {
+        if (limit <= 0) return emptyList()
         return logs.take(limit)
     }
 
