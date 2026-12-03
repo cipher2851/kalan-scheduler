@@ -45,7 +45,7 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
     }
 
     fun getEntriesSince(since: Instant): List<AuditEntry> {
-        return logs.filter { it.timestamp.isAfter(since) }
+        return logs.filter { !it.timestamp.isBefore(since) }
     }
 
     fun getEntriesForJob(jobId: String): List<AuditEntry> {
@@ -119,7 +119,7 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
     }
 
     fun getTotalExecutionTimeSince(since: Instant): Long {
-        return logs.filter { it.timestamp.isAfter(since) }.sumOf { it.durationMs }
+        return logs.filter { !it.timestamp.isBefore(since) }.sumOf { it.durationMs }
     }
 
     fun getTotalExecutionTimeForResult(resultClass: Class<out JobResult>): Long {
