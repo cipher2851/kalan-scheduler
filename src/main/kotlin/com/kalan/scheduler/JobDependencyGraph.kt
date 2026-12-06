@@ -162,7 +162,9 @@ class JobDependencyGraph {
     /**
      * Returns true when the graph currently contains at least one cycle.
      */
-    fun hasCycle(): Boolean = getAllNodes().isNotEmpty() && getTopologicalOrder() == null
+    fun hasCycle(): Boolean = withReadLock {
+        getAllNodes().isNotEmpty() && getTopologicalOrder() == null
+    }
 
     fun isAcyclic(): Boolean = !hasCycle()
 
@@ -170,9 +172,9 @@ class JobDependencyGraph {
      * Returns a topological ordering of all nodes, or null when the graph
      * contains a cycle. Dependencies are emitted before their dependents.
      */
-    fun getTopologicalOrder(): List<String>? {
+    fun getTopologicalOrder(): List<String>? = withReadLock {
         val nodes = getAllNodes()
-        if (nodes.isEmpty()) return emptyList()
+        if (nodes.isEmpty()) return@withReadLock emptyList()
 
         val depsOf = LinkedHashMap<String, Set<String>>()
         for (node in nodes) {
@@ -196,7 +198,7 @@ class JobDependencyGraph {
                 if (inDegree[dependent] == 0) queue.add(dependent)
             }
         }
-        return if (result.size == nodes.size) result else null
+        if (result.size == nodes.size) result else null
     }
 
     /**
@@ -252,9 +254,9 @@ class JobDependencyGraph {
     /**
      * Returns a deterministic summary of the graph's current state.
      */
-    fun getSummary(): Map<String, Any> {
+    fun getSummary(): Map<String, Any> = withReadLock {
         val nodes = getAllNodes()
-        return mapOf(
+        mapOf(
             "nodeCount" to nodes.size,
             "totalNodes" to nodes.size,
             "nodes" to nodes.toList(),
