@@ -33,10 +33,8 @@ class JobResultTracker : JobResultListener {
         countResults(jobId, JobResult.Failure::class.java)
 
     fun getFailureRate(jobId: String): Double {
-        val successes = getSuccessCount(jobId)
-        val failures = getFailureCount(jobId)
-        val total = successes + failures
-        return if (total == 0) 0.0 else failures.toDouble() / total
+        val total = getTotalExecutionCount(jobId)
+        return if (total == 0) 0.0 else getFailureCount(jobId).toDouble() / total
     }
 
     fun getLastResult(jobId: String): JobResult? = lastResults[jobId]
@@ -47,8 +45,7 @@ class JobResultTracker : JobResultListener {
 
     fun getSuccessRate(jobId: String): Double {
         val successes = getSuccessCount(jobId)
-        val failures = getFailureCount(jobId)
-        val total = successes + failures
+        val total = getTotalExecutionCount(jobId)
         return if (total == 0) 0.0 else successes.toDouble() / total
     }
 
@@ -64,6 +61,9 @@ class JobResultTracker : JobResultListener {
 
     fun getTotalExecutionCount(): Int =
         resultTypeCountsByJob.values.sumOf { counts -> counts.values.sumOf { it.get() } }
+
+    fun getTotalExecutionCount(jobId: String): Int =
+        resultTypeCountsByJob[jobId]?.values?.sumOf { it.get() } ?: 0
 
     fun getOverallFailureRate(): Double {
         val total = getTotalExecutionCount()
@@ -98,7 +98,7 @@ class JobResultTracker : JobResultListener {
     fun getSummary(jobId: String): Map<String, Any> {
         val successes = getSuccessCount(jobId)
         val failures = getFailureCount(jobId)
-        val total = successes + failures
+        val total = getTotalExecutionCount(jobId)
         return mapOf(
             "jobId" to jobId,
             "total" to total,
@@ -122,7 +122,7 @@ class JobResultTracker : JobResultListener {
     fun getOverallSummary(): Map<String, Any> {
         val successes = getTotalSuccessCount()
         val failures = getTotalFailureCount()
-        val total = successes + failures
+        val total = getTotalExecutionCount()
         return mapOf(
             "trackedJobs" to getTrackedJobIds().size,
             "totalExecutions" to total,
@@ -139,6 +139,12 @@ class JobResultTracker : JobResultListener {
      * Alias for [getOverallSummary].
      */
     fun getSummary(): Map<String, Any> = getOverallSummary()
+
+    /**
+     * Alias for [getSummary], matching the job-oriented naming style used by other
+     * summary APIs.
+     */
+    fun getJobSummary(jobId: String): Map<String, Any> = getSummary(jobId)
 
     /**
      * Returns the number of recorded results whose runtime type is assignable to
@@ -239,7 +245,7 @@ class JobResultTracker : JobResultListener {
     fun getJobHealthSummary(jobId: String, failureThreshold: Int = 3): Map<String, Any> {
         val successes = getSuccessCount(jobId)
         val failures = getFailureCount(jobId)
-        val total = successes + failures
+        val total = getTotalExecutionCount(jobId)
         val healthy = failures < failureThreshold
         return mapOf(
             "jobId" to jobId,
