@@ -29,8 +29,12 @@ class JobResultTracker : JobResultListener {
     fun getSuccessCount(jobId: String): Int =
         countResults(jobId, JobResult.Success::class.java)
 
+    fun getSuccessCount(): Int = getTotalSuccessCount()
+
     fun getFailureCount(jobId: String): Int =
         countResults(jobId, JobResult.Failure::class.java)
+
+    fun getFailureCount(): Int = getTotalFailureCount()
 
     fun getFailureRate(jobId: String): Double {
         val total = getTotalExecutionCount(jobId)
@@ -48,6 +52,10 @@ class JobResultTracker : JobResultListener {
         val total = getTotalExecutionCount(jobId)
         return if (total == 0) 0.0 else successes.toDouble() / total
     }
+
+    fun getSuccessRate(): Double = getOverallSuccessRate()
+
+    fun getFailureRate(): Double = getOverallFailureRate()
 
     fun getTotalSuccessCount(): Int =
         resultTypeCountsByJob.values.sumOf { counts ->
