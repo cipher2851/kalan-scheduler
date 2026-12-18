@@ -293,27 +293,17 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
     /**
      * Alias for [getJobHealthSummary] for a single job.
      */
-    fun getHealthSummary(jobId: String): Map<String, Any> =
-        getJobHealthSummary(jobId)
+    fun getHealthSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
 
     /**
      * Alias for [getJobHealthSummary] for a single job.
      */
-    fun getHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> =
-        getJobHealthSummary(jobId, failureThreshold)
+    fun getHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> = getJobHealthSummary(jobId, failureThreshold)
 
     /**
      * Alias for [getOverallHealthSummary].
      */
-    fun getHealthSummary(failureThreshold: Double = 0.5): Map<String, Any> =
-        getOverallHealthSummary(failureThreshold)
-
-    /**
-     * Alias for [getJobHealthSummary], matching the aggregate naming style used
-     * by other summary APIs.
-     */
-    fun getHealthSummary(jobId: String, failureThreshold: Double = 0.5): Map<String, Any> =
-        getJobHealthSummary(jobId, failureThreshold)
+    fun getHealthSummary(failureThreshold: Double = 0.5): Map<String, Any> = getOverallHealthSummary(failureThreshold)
 
     fun clear() {
         logs.clear()
