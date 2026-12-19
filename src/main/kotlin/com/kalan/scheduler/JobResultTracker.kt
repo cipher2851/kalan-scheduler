@@ -285,18 +285,4 @@ class JobResultTracker : JobResultListener {
      */
     fun getHealthSummary(jobId: String, failureThreshold: Int): Map<String, Any> =
         getJobHealthSummary(jobId, failureThreshold)
-
-    /**
-     * Alias for [getJobHealthSummary], matching the aggregate naming style used
-     * by the audit log and health check manager.
-     */
-    fun getHealthSummary(jobId: String): Map<String, Any> =
-        getJobHealthSummary(jobId)
-
-    /**
-     * Alias for [getJobHealthSummary], matching the aggregate naming style used
-     * by the audit log and health check manager.
-     */
-    fun getHealthSummary(jobId: String, failureThreshold: Int): Map<String, Any> =
-        getJobHealthSummary(jobId, failureThreshold)
 }
