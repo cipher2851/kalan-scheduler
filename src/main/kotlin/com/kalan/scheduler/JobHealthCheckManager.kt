@@ -167,6 +167,34 @@ class JobHealthCheckManager(
      * by other summary APIs.
      */
     fun getHealthSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
+
+    /**
+     * No-arg aggregate alias for [getJobHealthSummary], matching the naming
+     * style used by other summary APIs.
+     */
+    fun getJobHealthSummary(): Map<String, Any> = getHealthSummary()
+
+    /**
+     * Alias for [getJobHealthSummary], matching the job-oriented naming style
+     * used by other summary APIs.
+     */
+    fun getJobSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
+
+    /**
+     * No-arg aggregate alias for [getJobSummary], matching the naming style used
+     * by other summary APIs.
+     */
+    fun getJobSummary(): Map<String, Any> = getHealthSummary()
+
+    /**
+     * Aggregate alias matching the naming style used by the audit log.
+     */
+    fun getOverallHealthSummary(): Map<String, Any> = getHealthSummary()
+
+    /**
+     * Aggregate alias matching the naming style used by other components.
+     */
+    fun getOverallSummary(): Map<String, Any> = getHealthSummary()
 }
 
 /**

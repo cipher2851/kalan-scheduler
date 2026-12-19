@@ -340,4 +340,32 @@ class JobDependencyManager(
     fun getSummary(jobId: String): Map<String, Any> = getJobDependencySummary(jobId)
 
     fun getJobSummary(jobId: String): Map<String, Any> = getJobDependencySummary(jobId)
+
+    /**
+     * No-arg aggregate alias for [getJobDependencySummary], matching the naming
+     * style used by other summary APIs.
+     */
+    fun getJobDependencySummary(): Map<String, Any> = getDependencySummary()
+
+    /**
+     * No-arg aggregate alias for [getJobSummary], matching the naming style used
+     * by other summary APIs.
+     */
+    fun getJobSummary(): Map<String, Any> = getDependencySummary()
+
+    /**
+     * Alias for [getJobDependencySummary], matching the dependency-oriented
+     * naming style used by other summary APIs.
+     */
+    fun getDependencySummary(jobId: String): Map<String, Any> = getJobDependencySummary(jobId)
+
+    /**
+     * Aggregate alias matching the naming style used by the audit log.
+     */
+    fun getOverallDependencySummary(): Map<String, Any> = getDependencySummary()
+
+    /**
+     * Aggregate alias matching the naming style used by other components.
+     */
+    fun getOverallSummary(): Map<String, Any> = getDependencySummary()
 }
