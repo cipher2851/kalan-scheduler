@@ -226,6 +226,50 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
     fun getSummary(): Map<String, Any> = getOverallAuditSummary()
 
     /**
+     * Alias for [getJobSummary], matching the aggregate naming style used by other
+     * summary APIs.
+     */
+    fun getSummary(jobId: String): Map<String, Any> = getJobSummary(jobId)
+
+    /**
+     * Returns a map view of the audit summary for [jobId], matching the
+     * map-returning convention used by the other summary APIs.
+     */
+    fun getJobSummary(jobId: String): Map<String, Any> {
+        val summary = getJobAuditSummary(jobId)
+        return mapOf(
+            "jobId" to summary.jobId,
+            "totalExecutionsInWindow" to summary.totalExecutionsInWindow,
+            "total" to summary.totalExecutionsInWindow,
+            "totalExecutions" to summary.totalExecutionsInWindow,
+            "successCount" to summary.successCount,
+            "successes" to summary.successCount,
+            "successfulExecutions" to summary.successCount,
+            "failureCount" to summary.failureCount,
+            "failures" to summary.failureCount,
+            "failedExecutions" to summary.failureCount,
+            "averageDurationMs" to summary.averageDurationMs,
+            "avgDurationMs" to summary.averageDurationMs,
+            "successRate" to summary.successRate,
+            "failureRate" to summary.failureRate,
+            "mostCommonResultType" to (summary.mostCommonResultType?.name ?: "NONE"),
+            "resultTypeCounts" to summary.resultTypeCounts
+        )
+    }
+
+    /**
+     * No-arg aggregate alias for [getJobSummary], matching the naming style used
+     * by other summary APIs.
+     */
+    fun getJobSummary(): Map<String, Any> = getOverallAuditSummary()
+
+    /**
+     * No-arg aggregate alias for [getJobAuditSummary], matching the naming style
+     * used by other summary APIs.
+     */
+    fun getJobAuditSummary(): Map<String, Any> = getOverallAuditSummary()
+
+    /**
      * Returns a health-oriented summary for a single job based on its recorded
      * audit entries. Jobs with no recorded entries are considered healthy.
      */
@@ -304,24 +348,6 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
      * Alias for [getOverallHealthSummary].
      */
     fun getHealthSummary(failureThreshold: Double = 0.5): Map<String, Any> = getOverallHealthSummary(failureThreshold)
-
-    /**
-     * No-arg aggregate alias for [getJobAuditSummary], matching the naming style
-     * used by other summary APIs.
-     */
-    fun getJobAuditSummary(): Map<String, Any> = getOverallAuditSummary()
-
-    /**
-     * Alias for [getJobAuditSummary], matching the job-oriented naming style used
-     * by other summary APIs.
-     */
-    fun getJobSummary(jobId: String): Map<String, Any> = getJobAuditSummary(jobId)
-
-    /**
-     * No-arg aggregate alias for [getJobSummary], matching the naming style used
-     * by other summary APIs.
-     */
-    fun getJobSummary(): Map<String, Any> = getOverallAuditSummary()
 
     /**
      * No-arg aggregate alias for [getJobHealthSummary], matching the naming style
