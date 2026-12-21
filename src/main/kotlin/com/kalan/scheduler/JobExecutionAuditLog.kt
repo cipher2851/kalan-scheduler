@@ -232,6 +232,16 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
     fun getSummary(jobId: String): Map<String, Any> = getJobSummary(jobId)
 
     /**
+     * Compatibility alias for the aggregate audit summary.
+     */
+    fun getAuditSummary(): Map<String, Any> = getOverallAuditSummary()
+
+    /**
+     * Compatibility alias for the per-job audit summary.
+     */
+    fun getAuditSummary(jobId: String): Map<String, Any> = getJobSummary(jobId)
+
+    /**
      * Returns a map view of the audit summary for [jobId], matching the
      * map-returning convention used by the other summary APIs.
      */
