@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Logger
+import kotlin.jvm.JvmName
 
 /**
  * JobBatch allows for the definition of a sequence of jobs that should be executed in order.
@@ -222,6 +223,7 @@ class JobBatch(
         val failureRate: Double get() = if (totalJobs == 0) 0.0 else failureCount.toDouble() / totalJobs
         val summary: Map<String, Any> get() = getSummary()
 
+        @JvmName("getSummaryMap")
         fun getSummary(): Map<String, Any> = mapOf(
             "batchId" to batchId,
             "totalJobs" to totalJobs,
