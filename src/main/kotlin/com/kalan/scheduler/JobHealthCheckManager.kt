@@ -145,6 +145,17 @@ class JobHealthCheckManager(
     }
 
     /**
+     * Returns a detailed health summary for a single job using an explicit failure
+     * threshold. The cached health status is retained so callers can override the
+     * reported threshold without changing the manager's recorded health state.
+     */
+    fun getJobHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> {
+        val summary = getJobHealthSummary(jobId).toMutableMap()
+        summary["failureThreshold"] = failureThreshold
+        return summary
+    }
+
+    /**
      * Returns detailed health summaries for all jobs currently known to the
      * scheduler.
      */
@@ -167,6 +178,11 @@ class JobHealthCheckManager(
      * by other summary APIs.
      */
     fun getHealthSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
+
+    /**
+     * Alias for [getJobHealthSummary] for a single job.
+     */
+    fun getHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> = getJobHealthSummary(jobId, failureThreshold)
 
     /**
      * No-arg aggregate alias for [getJobHealthSummary], matching the naming
