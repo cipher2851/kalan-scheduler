@@ -250,7 +250,7 @@ class JobResultTracker : JobResultListener {
      * Returns a health summary for a single tracked job. The job is considered
      * healthy when its recorded failure count is below [failureThreshold].
      */
-    fun getJobHealthSummary(jobId: String, failureThreshold: Int = 3): Map<String, Any> {
+    fun getJobHealthSummary(jobId: String, failureThreshold: Int): Map<String, Any> {
         val successes = getSuccessCount(jobId)
         val failures = getFailureCount(jobId)
         val total = getTotalExecutionCount(jobId)
@@ -271,6 +271,9 @@ class JobResultTracker : JobResultListener {
             "failureThreshold" to failureThreshold
         )
     }
+
+    fun getJobHealthSummary(jobId: String): Map<String, Any> =
+        getJobHealthSummary(jobId, 3)
 
     /**
      * Alias for [getJobHealthSummary], matching the aggregate naming style used

@@ -108,6 +108,12 @@ class JobHealthCheckManager(
         )
     }
 
+    fun getHealthSummary(failureThreshold: Double): Map<String, Any> {
+        val summary = getHealthSummary().toMutableMap()
+        summary["failureThreshold"] = failureThreshold
+        return summary
+    }
+
     fun getUnhealthyJobs(): Set<String> = unhealthyJobs.toSet()
 
     /**
@@ -206,6 +212,11 @@ class JobHealthCheckManager(
      * Aggregate alias matching the naming style used by the audit log.
      */
     fun getOverallHealthSummary(): Map<String, Any> = getHealthSummary()
+
+    /**
+     * Aggregate threshold-aware alias matching the naming style used by the audit log.
+     */
+    fun getOverallHealthSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
 
     /**
      * Aggregate alias matching the naming style used by other components.

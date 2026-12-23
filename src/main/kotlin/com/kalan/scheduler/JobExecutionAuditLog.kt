@@ -283,7 +283,7 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
      * Returns a health-oriented summary for a single job based on its recorded
      * audit entries. Jobs with no recorded entries are considered healthy.
      */
-    fun getJobHealthSummary(jobId: String, failureThreshold: Double = 0.5): Map<String, Any> {
+    fun getJobHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> {
         val entries = getEntriesForJob(jobId)
         val total = entries.size
         val failures = entries.count { it.result is JobResult.Failure }
@@ -302,6 +302,9 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
             "resultTypeCounts" to getResultTypeCounts(jobId)
         )
     }
+
+    fun getJobHealthSummary(jobId: String): Map<String, Any> =
+        getJobHealthSummary(jobId, 0.5)
 
     /**
      * Returns an aggregate health summary across all jobs represented in the
