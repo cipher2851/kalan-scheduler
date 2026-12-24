@@ -109,9 +109,31 @@ class JobHealthCheckManager(
     }
 
     fun getHealthSummary(failureThreshold: Double): Map<String, Any> {
-        val summary = getHealthSummary().toMutableMap()
-        summary["failureThreshold"] = failureThreshold
-        return summary
+        val jobs = scheduler.listAllJobs()
+        val healthyJobIds = mutableListOf<String>()
+        val unhealthyJobIds = mutableListOf<String>()
+        for (job in jobs) {
+            val stats = job.getStatistics()
+            val total = stats.totalAttempts
+            val failureRate = stats.failureRate
+            val healthy = total < minAttemptsForHealthCheck || failureRate <= failureThreshold
+            if (healthy) healthyJobIds.add(job.id) else unhealthyJobIds.add(job.id)
+        }
+        healthyJobIds.sort()
+        unhealthyJobIds.sort()
+        val healthyCount = healthyJobIds.size
+        return mapOf(
+            "totalJobs" to jobs.size,
+            "healthyJobs" to healthyCount.coerceAtLeast(0),
+            "unhealthyJobs" to unhealthyJobIds.size,
+            "healthyJobIds" to healthyJobIds,
+            "unhealthyJobIds" to unhealthyJobIds,
+            "healthRate" to if (jobs.isEmpty()) 0.0 else healthyCount.toDouble() / jobs.size,
+            "failureThreshold" to failureThreshold,
+            "minAttemptsForHealthCheck" to minAttemptsForHealthCheck,
+            "checkIntervalMs" to checkIntervalMs,
+            "isRunning" to isRunning.get()
+        )
     }
 
     fun getUnhealthyJobs(): Set<String> = unhealthyJobs.toSet()
@@ -156,9 +178,38 @@ class JobHealthCheckManager(
      * reported threshold without changing the manager's recorded health state.
      */
     fun getJobHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> {
-        val summary = getJobHealthSummary(jobId).toMutableMap()
-        summary["failureThreshold"] = failureThreshold
-        return summary
+        val job = scheduler.getJobInfo(jobId)
+        if (job == null) {
+            val health = getHealthStatus(jobId)
+            val isHealthy = health == JobHealth.HEALTHY
+            return mapOf(
+                "jobId" to jobId,
+                "exists" to false,
+                "health" to health,
+                "healthStatus" to health,
+                "isHealthy" to isHealthy,
+                "healthy" to isHealthy,
+                "failureThreshold" to failureThreshold
+            )
+        }
+        val stats = job.getStatistics()
+        val total = stats.totalAttempts
+        val failureRate = stats.failureRate
+        val healthy = total < minAttemptsForHealthCheck || failureRate <= failureThreshold
+        val health = if (healthy) JobHealth.HEALTHY else JobHealth.UNHEALTHY
+        return mapOf(
+            "jobId" to jobId,
+            "exists" to true,
+            "health" to health,
+            "healthStatus" to health,
+            "isHealthy" to healthy,
+            "healthy" to healthy,
+            "jobStatus" to job.getJobStatus(),
+            "totalAttempts" to total,
+            "failureRate" to failureRate,
+            "failureThreshold" to failureThreshold,
+            "minAttemptsForHealthCheck" to minAttemptsForHealthCheck
+        )
     }
 
     /**
