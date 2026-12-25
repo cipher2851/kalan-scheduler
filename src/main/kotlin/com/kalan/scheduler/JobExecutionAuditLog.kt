@@ -368,6 +368,11 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
      */
     fun getJobHealthSummary(): Map<String, Any> = getOverallHealthSummary()
 
+    /**
+     * Threshold-aware aggregate alias for [getJobHealthSummary].
+     */
+    fun getJobHealthSummary(failureThreshold: Double): Map<String, Any> = getOverallHealthSummary(failureThreshold)
+
     fun clear() {
         logs.clear()
         totalProcessed.set(0)

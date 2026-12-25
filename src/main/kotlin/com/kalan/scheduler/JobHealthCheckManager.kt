@@ -273,6 +273,44 @@ class JobHealthCheckManager(
      * Aggregate alias matching the naming style used by other components.
      */
     fun getOverallSummary(): Map<String, Any> = getHealthSummary()
+
+    /**
+     * Threshold-aware aggregate alias matching the no-threshold aggregate summary.
+     */
+    fun getSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
+
+    /**
+     * Threshold-aware alias for [getJobHealthSummary].
+     */
+    fun getSummary(jobId: String, failureThreshold: Double): Map<String, Any> =
+        getJobHealthSummary(jobId, failureThreshold)
+
+    /**
+     * Threshold-aware aggregate alias matching the job-oriented summary naming.
+     */
+    fun getJobSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
+
+    /**
+     * Threshold-aware alias for [getJobHealthSummary].
+     */
+    fun getJobSummary(jobId: String, failureThreshold: Double): Map<String, Any> =
+        getJobHealthSummary(jobId, failureThreshold)
+
+    /**
+     * Threshold-aware aggregate alias for [getJobHealthSummary].
+     */
+    fun getJobHealthSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
+
+    /**
+     * Threshold-aware aggregate alias matching the naming style used by other components.
+     */
+    fun getOverallSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
+
+    /**
+     * Threshold-aware variant of [getHealthSummaries].
+     */
+    fun getHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
+        scheduler.listAllJobs().map { getJobHealthSummary(it.id, failureThreshold) }
 }
 
 /**
