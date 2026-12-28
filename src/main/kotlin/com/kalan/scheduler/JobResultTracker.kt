@@ -47,6 +47,12 @@ class JobResultTracker : JobResultListener {
         return getFailureCount(jobId) < failureThreshold
     }
 
+    fun getHealthStatus(jobId: String): JobHealth =
+        if (isJobHealthy(jobId)) JobHealth.HEALTHY else JobHealth.UNHEALTHY
+
+    fun getHealthStatus(jobId: String, failureThreshold: Int): JobHealth =
+        if (isJobHealthy(jobId, failureThreshold)) JobHealth.HEALTHY else JobHealth.UNHEALTHY
+
     fun getSuccessRate(jobId: String): Double {
         val successes = getSuccessCount(jobId)
         val total = getTotalExecutionCount(jobId)
@@ -91,6 +97,12 @@ class JobResultTracker : JobResultListener {
 
     fun getUnhealthyJobs(failureThreshold: Int = 3): List<String> {
         return getTrackedJobIds().filter { getFailureCount(it) >= failureThreshold }.sorted()
+    }
+
+    fun getHealthyJobs(failureThreshold: Int = 3): Set<String> {
+        val tracked = getTrackedJobIds()
+        val unhealthy = getUnhealthyJobs(failureThreshold).toSet()
+        return tracked - unhealthy
     }
 
     fun clear(jobId: String) {

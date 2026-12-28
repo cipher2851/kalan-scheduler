@@ -83,7 +83,15 @@ class JobHealthCheckManager(
     fun getHealthStatus(jobId: String): JobHealth =
         if (unhealthyJobs.contains(jobId)) JobHealth.UNHEALTHY else JobHealth.HEALTHY
 
+    fun getHealthStatus(jobId: String, failureThreshold: Double): JobHealth {
+        val healthy = getJobHealthSummary(jobId, failureThreshold)["healthy"] == true
+        return if (healthy) JobHealth.HEALTHY else JobHealth.UNHEALTHY
+    }
+
     fun isJobHealthy(jobId: String): Boolean = getHealthStatus(jobId) == JobHealth.HEALTHY
+
+    fun isJobHealthy(jobId: String, failureThreshold: Double): Boolean =
+        getJobHealthSummary(jobId, failureThreshold)["healthy"] == true
 
     fun getHealthyJobs(): Set<String> {
         val allJobIds = scheduler.listAllJobs().map { it.id }.toSet()

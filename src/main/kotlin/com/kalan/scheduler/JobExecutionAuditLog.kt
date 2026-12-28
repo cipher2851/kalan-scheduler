@@ -389,6 +389,20 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
     fun getOverallSummary(failureThreshold: Double): Map<String, Any> = getOverallHealthSummary(failureThreshold)
 
     /**
+     * Threshold-aware audit-named aliases for health summaries, matching the
+     * audit log naming style used by other summary APIs.
+     */
+    fun getOverallAuditSummary(failureThreshold: Double): Map<String, Any> = getOverallHealthSummary(failureThreshold)
+
+    fun getAuditSummary(failureThreshold: Double): Map<String, Any> = getOverallHealthSummary(failureThreshold)
+
+    fun getJobAuditSummary(failureThreshold: Double): Map<String, Any> = getOverallHealthSummary(failureThreshold)
+
+    fun getAuditSummary(jobId: String, failureThreshold: Double): Map<String, Any> = getJobHealthSummary(jobId, failureThreshold)
+
+    fun getJobAuditSummary(jobId: String, failureThreshold: Double): Map<String, Any> = getJobHealthSummary(jobId, failureThreshold)
+
+    /**
      * Returns health summaries for every job represented in the audit log.
      */
     fun getHealthSummaries(): List<Map<String, Any>> =
