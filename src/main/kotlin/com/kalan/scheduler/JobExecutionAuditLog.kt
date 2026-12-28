@@ -373,6 +373,34 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
      */
     fun getJobHealthSummary(failureThreshold: Double): Map<String, Any> = getOverallHealthSummary(failureThreshold)
 
+    /**
+     * Threshold-aware aggregate alias matching the naming style used by other
+     * components. These aliases intentionally recompute each job's health for
+     * the supplied threshold instead of reusing a cached status.
+     */
+    fun getSummary(failureThreshold: Double): Map<String, Any> = getOverallHealthSummary(failureThreshold)
+
+    fun getSummary(jobId: String, failureThreshold: Double): Map<String, Any> = getJobHealthSummary(jobId, failureThreshold)
+
+    fun getJobSummary(failureThreshold: Double): Map<String, Any> = getOverallHealthSummary(failureThreshold)
+
+    fun getJobSummary(jobId: String, failureThreshold: Double): Map<String, Any> = getJobHealthSummary(jobId, failureThreshold)
+
+    fun getOverallSummary(failureThreshold: Double): Map<String, Any> = getOverallHealthSummary(failureThreshold)
+
+    /**
+     * Returns health summaries for every job represented in the audit log.
+     */
+    fun getHealthSummaries(): List<Map<String, Any>> =
+        logs.map { it.jobId }.distinct().map { getJobHealthSummary(it) }
+
+    /**
+     * Returns threshold-aware health summaries for every job represented in the
+     * audit log.
+     */
+    fun getHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
+        logs.map { it.jobId }.distinct().map { getJobHealthSummary(it, failureThreshold) }
+
     fun clear() {
         logs.clear()
         totalProcessed.set(0)
