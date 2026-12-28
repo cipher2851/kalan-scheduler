@@ -316,6 +316,52 @@ class JobResultTracker : JobResultListener {
         getHealthSummary(failureThreshold)
 
     /**
+     * Threshold-aware alias for the aggregate health summary using the generic
+     * summary naming style.
+     */
+    fun getSummary(failureThreshold: Int): Map<String, Any> =
+        getHealthSummary(failureThreshold)
+
+    /**
+     * Threshold-aware per-job health summary using the generic summary naming
+     * style.
+     */
+    fun getSummary(jobId: String, failureThreshold: Int): Map<String, Any> =
+        getJobHealthSummary(jobId, failureThreshold)
+
+    /**
+     * Threshold-aware aggregate health summary using the job-oriented naming
+     * style.
+     */
+    fun getJobSummary(failureThreshold: Int): Map<String, Any> =
+        getHealthSummary(failureThreshold)
+
+    /**
+     * Threshold-aware per-job health summary using the job-oriented naming
+     * style.
+     */
+    fun getJobSummary(jobId: String, failureThreshold: Int): Map<String, Any> =
+        getJobHealthSummary(jobId, failureThreshold)
+
+    /**
+     * Threshold-aware aggregate health summary using the overall naming style.
+     */
+    fun getOverallSummary(failureThreshold: Int): Map<String, Any> =
+        getHealthSummary(failureThreshold)
+
+    /**
+     * Returns health summaries for every tracked job.
+     */
+    fun getHealthSummaries(): List<Map<String, Any>> =
+        getTrackedJobIds().map { getJobHealthSummary(it) }
+
+    /**
+     * Returns threshold-aware health summaries for every tracked job.
+     */
+    fun getHealthSummaries(failureThreshold: Int): List<Map<String, Any>> =
+        getTrackedJobIds().map { getJobHealthSummary(it, failureThreshold) }
+
+    /**
      * Alias for [clearAll], matching the clearing convention used by other
      * components.
      */
