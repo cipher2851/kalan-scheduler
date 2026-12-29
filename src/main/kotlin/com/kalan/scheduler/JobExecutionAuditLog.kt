@@ -415,6 +415,19 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
     fun getHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
         logs.map { it.jobId }.distinct().map { getJobHealthSummary(it, failureThreshold) }
 
+    /**
+     * Additional consistent health summary aliases.
+     */
+    fun getOverallHealthSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
+
+    fun getOverallHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> =
+        getJobHealthSummary(jobId, failureThreshold)
+
+    fun getJobHealthSummaries(): List<Map<String, Any>> = getHealthSummaries()
+
+    fun getJobHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
+        getHealthSummaries(failureThreshold)
+
     fun clear() {
         logs.clear()
         totalProcessed.set(0)

@@ -374,6 +374,18 @@ class JobResultTracker : JobResultListener {
         getTrackedJobIds().map { getJobHealthSummary(it, failureThreshold) }
 
     /**
+     * Additional consistent health summary aliases.
+     */
+    fun getSummary(jobId: String): Map<String, Any> = getJobSummary(jobId)
+
+    fun getOverallSummary(): Map<String, Any> = getOverallSummary()
+
+    fun getJobHealthSummaries(): List<Map<String, Any>> = getHealthSummaries()
+
+    fun getJobHealthSummaries(failureThreshold: Int): List<Map<String, Any>> =
+        getHealthSummaries(failureThreshold)
+
+    /**
      * Alias for [clearAll], matching the clearing convention used by other
      * components.
      */

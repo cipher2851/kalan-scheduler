@@ -319,6 +319,26 @@ class JobHealthCheckManager(
      */
     fun getHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
         scheduler.listAllJobs().map { getJobHealthSummary(it.id, failureThreshold) }
+
+    /**
+     * Additional consistent health summary aliases.
+     */
+    fun getJobHealthSummaries(): List<Map<String, Any>> = getHealthSummaries()
+
+    fun getJobHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
+        getHealthSummaries(failureThreshold)
+
+    fun getUnhealthyJobs(failureThreshold: Double): Set<String> {
+        return scheduler.listAllJobs()
+            .filter { job ->
+                val stats = job.getStatistics()
+                val total = stats.totalAttempts
+                val failureRate = stats.failureRate
+                total >= minAttemptsForHealthCheck && failureRate > failureThreshold
+            }
+            .map { it.id }
+            .toSet()
+    }
 }
 
 /**
