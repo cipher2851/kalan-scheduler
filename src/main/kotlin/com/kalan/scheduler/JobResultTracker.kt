@@ -1,399 +1,355 @@
 package com.kalan.scheduler
 
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Logger
 
 /**
- * A JobResultListener implementation that aggregates the outcomes of multiple jobs.
- * This is useful for monitoring the overall health of a job group or a batch.
+ * Actively monitors the health of jobs and triggers callbacks when a job becomes unhealthy.
  */
-class JobResultTracker : JobResultListener {
-    private val lastResults = ConcurrentHashMap<String, JobResult>()
-    private val resultTypeCountsByJob = ConcurrentHashMap<String, ConcurrentHashMap<Class<out JobResult>, AtomicInteger>>()
+class JobHealthCheckManager(
+    private val scheduler: KalanScheduler,
+    private val checkIntervalMs: Long = 60000,
+    private val failureThreshold: Double = 0.5,
+    private val minAttemptsForHealthCheck: Int = 5
+) {
+    private val logger = Logger.getLogger(JobHealthCheckManager::class.java.name)
+    private val isRunning = AtomicBoolean(false)
+    private val healthListeners = java.util.concurrent.CopyOnWriteArrayList<JobHealthListener>()
+    private val unhealthyJobs = ConcurrentHashMap.newKeySet<String>()
 
-    override fun onResult(jobId: String, result: JobResult) {
-        lastResults[jobId] = result
-        val resultType = result::class.java
-        resultTypeCountsByJob
-            .computeIfAbsent(jobId) { ConcurrentHashMap() }
-            .computeIfAbsent(resultType) { AtomicInteger(0) }
-            .incrementAndGet()
+    fun addListener(listener: JobHealthListener) {
+        healthListeners.add(listener)
     }
 
-    private fun countResults(jobId: String, resultClass: Class<out JobResult>): Int {
-        return resultTypeCountsByJob[jobId]?.entries?.sumOf { (resultType, count) ->
-            if (resultClass.isAssignableFrom(resultType)) count.get() else 0
-        } ?: 0
+    fun removeListener(listener: JobHealthListener) {
+        healthListeners.remove(listener)
     }
 
-    fun getSuccessCount(jobId: String): Int =
-        countResults(jobId, JobResult.Success::class.java)
+    fun start() {
+        if (isRunning.getAndSet(true)) return
 
-    fun getSuccessCount(): Int = getTotalSuccessCount()
-
-    fun getFailureCount(jobId: String): Int =
-        countResults(jobId, JobResult.Failure::class.java)
-
-    fun getFailureCount(): Int = getTotalFailureCount()
-
-    fun getFailureRate(jobId: String): Double {
-        val total = getTotalExecutionCount(jobId)
-        return if (total == 0) 0.0 else getFailureCount(jobId).toDouble() / total
+        try {
+            scheduler.scheduleAtFixedRate("kalan-internal-health-check", 0, checkIntervalMs) {
+                checkAllJobsHealth()
+                null
+            }
+        } catch (e: Exception) {
+            isRunning.set(false)
+            throw e
+        }
     }
 
-    fun getLastResult(jobId: String): JobResult? = lastResults[jobId]
+    fun stop() {
+        if (!isRunning.getAndSet(false)) return
 
-    fun isJobHealthy(jobId: String, failureThreshold: Int = 3): Boolean {
-        return getFailureCount(jobId) < failureThreshold
+        try {
+            scheduler.cancel("kalan-internal-health-check")
+        } catch (e: Exception) {
+            logger.warning("Failed to cancel health check job: ${e.message}")
+        }
+        unhealthyJobs.clear()
+    }
+
+    /**
+     * Returns whether the health check manager is currently running.
+     */
+    fun isRunning(): Boolean = isRunning.get()
+
+    private fun checkAllJobsHealth() {
+        val jobs = scheduler.listAllJobs()
+        jobs.forEach {
+            val stats = it.getStatistics()
+            val total = stats.totalAttempts
+            val failureRate = stats.failureRate
+
+            if (total >= minAttemptsForHealthCheck && failureRate > failureThreshold) {
+                if (unhealthyJobs.add(it.id)) {
+                    notifyHealthChange(it, JobHealth.UNHEALTHY)
+                }
+            } else if (unhealthyJobs.contains(it.id)) {
+                // Recovered
+                unhealthyJobs.remove(it.id)
+                notifyHealthChange(it, JobHealth.HEALTHY)
+            }
+        }
+    }
+
+    private fun notifyHealthChange(job: Job, health: JobHealth) {
+        logger.warning("Job ${job.id} health changed to $health")
+        healthListeners.forEach { it.onHealthChange(job.id, health) }
     }
 
     fun getHealthStatus(jobId: String): JobHealth =
-        if (isJobHealthy(jobId)) JobHealth.HEALTHY else JobHealth.UNHEALTHY
+        if (unhealthyJobs.contains(jobId)) JobHealth.UNHEALTHY else JobHealth.HEALTHY
 
-    fun getHealthStatus(jobId: String, failureThreshold: Int): JobHealth =
-        if (isJobHealthy(jobId, failureThreshold)) JobHealth.HEALTHY else JobHealth.UNHEALTHY
-
-    fun getSuccessRate(jobId: String): Double {
-        val successes = getSuccessCount(jobId)
-        val total = getTotalExecutionCount(jobId)
-        return if (total == 0) 0.0 else successes.toDouble() / total
+    fun getHealthStatus(jobId: String, failureThreshold: Double): JobHealth {
+        val healthy = getJobHealthSummary(jobId, failureThreshold)["healthy"] == true
+        return if (healthy) JobHealth.HEALTHY else JobHealth.UNHEALTHY
     }
 
-    fun getSuccessRate(): Double = getOverallSuccessRate()
+    fun isJobHealthy(jobId: String): Boolean = getHealthStatus(jobId) == JobHealth.HEALTHY
 
-    fun getFailureRate(): Double = getOverallFailureRate()
+    fun isJobHealthy(jobId: String, failureThreshold: Double): Boolean =
+        getJobHealthSummary(jobId, failureThreshold)["healthy"] == true
 
-    fun getTotalSuccessCount(): Int =
-        resultTypeCountsByJob.values.sumOf { counts ->
-            counts.filterKeys { JobResult.Success::class.java.isAssignableFrom(it) }.values.sumOf { it.get() }
-        }
-
-    fun getTotalFailureCount(): Int =
-        resultTypeCountsByJob.values.sumOf { counts ->
-            counts.filterKeys { JobResult.Failure::class.java.isAssignableFrom(it) }.values.sumOf { it.get() }
-        }
-
-    fun getTotalExecutionCount(): Int =
-        resultTypeCountsByJob.values.sumOf { counts -> counts.values.sumOf { it.get() } }
-
-    fun getTotalExecutionCount(jobId: String): Int =
-        resultTypeCountsByJob[jobId]?.values?.sumOf { it.get() } ?: 0
-
-    fun getOverallFailureRate(): Double {
-        val total = getTotalExecutionCount()
-        return if (total == 0) 0.0 else getTotalFailureCount().toDouble() / total
+    fun getHealthyJobs(): Set<String> {
+        val allJobIds = scheduler.listAllJobs().map { it.id }.toSet()
+        return allJobIds.filter { !unhealthyJobs.contains(it) }.toSet()
     }
 
-    fun getOverallSuccessRate(): Double {
-        val total = getTotalExecutionCount()
-        return if (total == 0) 0.0 else getTotalSuccessCount().toDouble() / total
-    }
-
-    fun getTrackedJobIds(): Set<String> =
-        sortedSetOf<String>().apply {
-            addAll(lastResults.keys)
-            addAll(resultTypeCountsByJob.keys)
-        }
-
-    fun getUnhealthyJobs(failureThreshold: Int = 3): List<String> {
-        return getTrackedJobIds().filter { getFailureCount(it) >= failureThreshold }.sorted()
-    }
-
-    fun getHealthyJobs(failureThreshold: Int = 3): Set<String> {
-        val tracked = getTrackedJobIds()
-        val unhealthy = getUnhealthyJobs(failureThreshold).toSet()
-        return tracked - unhealthy
-    }
-
-    fun clear(jobId: String) {
-        lastResults.remove(jobId)
-        resultTypeCountsByJob.remove(jobId)
-    }
-
-    fun clearAll() {
-        lastResults.clear()
-        resultTypeCountsByJob.clear()
-    }
-
-    fun getSummary(jobId: String): Map<String, Any> {
-        val successes = getSuccessCount(jobId)
-        val failures = getFailureCount(jobId)
-        val total = getTotalExecutionCount(jobId)
+    fun getHealthSummary(): Map<String, Any> {
+        val jobs = scheduler.listAllJobs()
+        val unhealthy = getUnhealthyJobs()
+        val healthy = jobs.size - unhealthy.size
         return mapOf(
-            "jobId" to jobId,
-            "total" to total,
-            "successfulExecutions" to successes,
-            "successes" to successes,
-            "failedExecutions" to failures,
-            "failures" to failures,
-            "successRate" to getSuccessRate(jobId),
-            "failureRate" to getFailureRate(jobId),
-            "lastResult" to (getLastResult(jobId) ?: "NONE"),
-            "mostCommonResultType" to (getMostCommonResultType(jobId)?.name ?: "NONE"),
-            "resultTypeCounts" to getResultTypeCounts(jobId)
+            "totalJobs" to jobs.size,
+            "healthyJobs" to healthy.coerceAtLeast(0),
+            "unhealthyJobs" to unhealthy.size,
+            "healthyJobIds" to getHealthyJobs().sorted(),
+            "unhealthyJobIds" to unhealthy.sorted(),
+            "healthRate" to if (jobs.isEmpty()) 0.0 else healthy.toDouble() / jobs.size,
+            "failureThreshold" to failureThreshold,
+            "minAttemptsForHealthCheck" to minAttemptsForHealthCheck,
+            "checkIntervalMs" to checkIntervalMs,
+            "isRunning" to isRunning.get()
         )
     }
 
-    /**
-     * Returns an aggregate summary of all tracked jobs, including the number of
-     * tracked jobs, total executions, success and failure counts, overall failure
-     * rate, and the most frequently recorded result type (or null when empty).
-     */
-    fun getOverallSummary(): Map<String, Any> {
-        val successes = getTotalSuccessCount()
-        val failures = getTotalFailureCount()
-        val total = getTotalExecutionCount()
+    fun getHealthSummary(failureThreshold: Double): Map<String, Any> {
+        val jobs = scheduler.listAllJobs()
+        val healthyJobIds = mutableListOf<String>()
+        val unhealthyJobIds = mutableListOf<String>()
+        for (job in jobs) {
+            val stats = job.getStatistics()
+            val total = stats.totalAttempts
+            val failureRate = stats.failureRate
+            val healthy = total < minAttemptsForHealthCheck || failureRate <= failureThreshold
+            if (healthy) healthyJobIds.add(job.id) else unhealthyJobIds.add(job.id)
+        }
+        healthyJobIds.sort()
+        unhealthyJobIds.sort()
+        val healthyCount = healthyJobIds.size
         return mapOf(
-            "trackedJobs" to getTrackedJobIds().size,
-            "totalExecutions" to total,
-            "successes" to successes,
-            "failures" to failures,
-            "overallSuccessRate" to getOverallSuccessRate(),
-            "overallFailureRate" to getOverallFailureRate(),
-            "mostCommonResultType" to (getMostCommonResultType()?.name ?: "NONE"),
-            "resultTypeCounts" to getResultTypeCounts()
-        )
-    }
-
-    /**
-     * Alias for [getOverallSummary].
-     */
-    fun getSummary(): Map<String, Any> = getOverallSummary()
-
-    /**
-     * Alias for [getSummary], matching the job-oriented naming style used by other
-     * summary APIs.
-     */
-    fun getJobSummary(jobId: String): Map<String, Any> = getSummary(jobId)
-
-    /**
-     * Returns the number of recorded results whose runtime type is assignable to
-     * [resultClass], including subclasses of the requested result type.
-     */
-    fun getResultTypeCount(resultClass: Class<out JobResult>): Int =
-        resultTypeCountsByJob.values.sumOf { counts ->
-            counts.filterKeys { resultClass.isAssignableFrom(it) }.values.sumOf { it.get() }
-        }
-
-    /**
-     * Returns the number of recorded results for [jobId] whose runtime type is
-     * assignable to [resultClass], including subclasses of the requested result
-     * type.
-     */
-    fun getResultTypeCount(jobId: String, resultClass: Class<out JobResult>): Int {
-        val counts = resultTypeCountsByJob[jobId] ?: return 0
-        return counts.filterKeys { resultClass.isAssignableFrom(it) }.values.sumOf { it.get() }
-    }
-
-    /**
-     * Returns an immutable snapshot of recorded result counts keyed by result type,
-     * aggregated across all tracked jobs. The snapshot is sorted by result type name
-     * so its iteration order remains deterministic regardless of the underlying
-     * concurrent map traversal order.
-     */
-    fun getResultTypeCounts(): Map<Class<out JobResult>, Int> {
-        val aggregated = mutableMapOf<Class<out JobResult>, Int>()
-        resultTypeCountsByJob.values.forEach { counts ->
-            counts.forEach { (resultType, count) ->
-                aggregated[resultType] = (aggregated[resultType] ?: 0) + count.get()
-            }
-        }
-        val sorted = java.util.TreeMap<Class<out JobResult>, Int>(compareBy { it.name })
-        sorted.putAll(aggregated)
-        return java.util.Collections.unmodifiableMap(sorted)
-    }
-
-    /**
-     * Returns an immutable snapshot of recorded result counts keyed by result type
-     * for a single job. The snapshot is sorted by result type name so its
-     * iteration order remains deterministic regardless of the underlying
-     * concurrent map traversal order.
-     */
-    fun getResultTypeCounts(jobId: String): Map<Class<out JobResult>, Int> {
-        val counts = resultTypeCountsByJob[jobId] ?: return emptyMap()
-        val sorted = java.util.TreeMap<Class<out JobResult>, Int>(compareBy { it.name })
-        counts.forEach { (resultType, count) ->
-            sorted[resultType] = count.get()
-        }
-        return java.util.Collections.unmodifiableMap(sorted)
-    }
-
-    /**
-     * Returns the most frequently recorded result type, or null when no results
-     * have been recorded yet. Ties are broken by the result type name.
-     */
-    fun getMostCommonResultType(): Class<out JobResult>? =
-        getResultTypeCounts().entries
-            .sortedWith(compareByDescending { it.value }.thenBy { it.key.name })
-            .firstOrNull()
-            ?.key
-
-    /**
-     * Returns the most frequently recorded result type for [jobId], or null when
-     * no results have been recorded for that job. Ties are broken by the result
-     * type name.
-     */
-    fun getMostCommonResultType(jobId: String): Class<out JobResult>? =
-        getResultTypeCounts(jobId).entries
-            .sortedWith(compareByDescending { it.value }.thenBy { it.key.name })
-            .firstOrNull()
-            ?.key
-
-    /**
-     * Returns an aggregate health summary for all tracked jobs. Jobs with at least
-     * [failureThreshold] recorded failures are considered unhealthy.
-     */
-    fun getHealthSummary(failureThreshold: Int = 3): Map<String, Any> {
-        val trackedJobIds = getTrackedJobIds()
-        val unhealthyJobIds = getUnhealthyJobs(failureThreshold).toSet()
-        val healthyJobIds = trackedJobIds - unhealthyJobIds
-        return mapOf(
-            "trackedJobs" to trackedJobIds.size,
-            "healthyJobs" to healthyJobIds.size,
+            "totalJobs" to jobs.size,
+            "healthyJobs" to healthyCount.coerceAtLeast(0),
             "unhealthyJobs" to unhealthyJobIds.size,
-            "healthyJobIds" to healthyJobIds.sorted(),
-            "unhealthyJobIds" to unhealthyJobIds.sorted(),
-            "healthRate" to if (trackedJobIds.isEmpty()) 1.0 else healthyJobIds.size.toDouble() / trackedJobIds.size,
-            "failureThreshold" to failureThreshold
+            "healthyJobIds" to healthyJobIds,
+            "unhealthyJobIds" to unhealthyJobIds,
+            "healthRate" to if (jobs.isEmpty()) 0.0 else healthyCount.toDouble() / jobs.size,
+            "failureThreshold" to failureThreshold,
+            "minAttemptsForHealthCheck" to minAttemptsForHealthCheck,
+            "checkIntervalMs" to checkIntervalMs,
+            "isRunning" to isRunning.get()
         )
     }
 
+    fun getUnhealthyJobs(): Set<String> = unhealthyJobs.toSet()
+
     /**
-     * Returns a health summary for a single tracked job. The job is considered
-     * healthy when its recorded failure count is below [failureThreshold].
+     * Returns a detailed health summary for a single job. Jobs that have not been
+     * registered with the scheduler are reported as absent.
      */
-    fun getJobHealthSummary(jobId: String, failureThreshold: Int): Map<String, Any> {
-        val successes = getSuccessCount(jobId)
-        val failures = getFailureCount(jobId)
-        val total = getTotalExecutionCount(jobId)
-        val healthy = failures < failureThreshold
+    fun getJobHealthSummary(jobId: String): Map<String, Any> {
+        val job = scheduler.getJobInfo(jobId)
+        val health = getHealthStatus(jobId)
+        val isHealthy = health == JobHealth.HEALTHY
+        if (job == null) {
+            return mapOf(
+                "jobId" to jobId,
+                "exists" to false,
+                "health" to health,
+                "healthStatus" to health,
+                "isHealthy" to isHealthy,
+                "healthy" to isHealthy
+            )
+        }
+        val stats = job.getStatistics()
         return mapOf(
             "jobId" to jobId,
-            "healthy" to healthy,
-            "isHealthy" to healthy,
-            "healthStatus" to if (healthy) "HEALTHY" else "UNHEALTHY",
-            "successes" to successes,
-            "failures" to failures,
-            "total" to total,
-            "successRate" to getSuccessRate(jobId),
-            "failureRate" to getFailureRate(jobId),
-            "lastResult" to (getLastResult(jobId) ?: "NONE"),
-            "mostCommonResultType" to (getMostCommonResultType(jobId)?.name ?: "NONE"),
-            "resultTypeCounts" to getResultTypeCounts(jobId),
-            "failureThreshold" to failureThreshold
+            "exists" to true,
+            "health" to health,
+            "healthStatus" to health,
+            "isHealthy" to isHealthy,
+            "healthy" to isHealthy,
+            "jobStatus" to job.getJobStatus(),
+            "totalAttempts" to stats.totalAttempts,
+            "failureRate" to stats.failureRate,
+            "failureThreshold" to failureThreshold,
+            "minAttemptsForHealthCheck" to minAttemptsForHealthCheck
         )
     }
 
-    fun getJobHealthSummary(jobId: String): Map<String, Any> =
-        getJobHealthSummary(jobId, 3)
+    /**
+     * Returns a detailed health summary for a single job using an explicit failure
+     * threshold. The cached health status is retained so callers can override the
+     * reported threshold without changing the manager's recorded health state.
+     */
+    fun getJobHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> {
+        val job = scheduler.getJobInfo(jobId)
+        if (job == null) {
+            val health = getHealthStatus(jobId)
+            val isHealthy = health == JobHealth.HEALTHY
+            return mapOf(
+                "jobId" to jobId,
+                "exists" to false,
+                "health" to health,
+                "healthStatus" to health,
+                "isHealthy" to isHealthy,
+                "healthy" to isHealthy,
+                "failureThreshold" to failureThreshold
+            )
+        }
+        val stats = job.getStatistics()
+        val total = stats.totalAttempts
+        val failureRate = stats.failureRate
+        val healthy = total < minAttemptsForHealthCheck || failureRate <= failureThreshold
+        val health = if (healthy) JobHealth.HEALTHY else JobHealth.UNHEALTHY
+        return mapOf(
+            "jobId" to jobId,
+            "exists" to true,
+            "health" to health,
+            "healthStatus" to health,
+            "isHealthy" to healthy,
+            "healthy" to healthy,
+            "jobStatus" to job.getJobStatus(),
+            "totalAttempts" to total,
+            "failureRate" to failureRate,
+            "failureThreshold" to failureThreshold,
+            "minAttemptsForHealthCheck" to minAttemptsForHealthCheck
+        )
+    }
 
     /**
-     * Alias for [getJobHealthSummary], matching the aggregate naming style used
-     * by the audit log and health check manager.
+     * Returns detailed health summaries for all jobs currently known to the
+     * scheduler.
      */
-    fun getHealthSummary(jobId: String): Map<String, Any> =
-        getJobHealthSummary(jobId)
-
-    /**
-     * Alias for [getJobHealthSummary], matching the aggregate naming style used
-     * by the audit log and health check manager.
-     */
-    fun getHealthSummary(jobId: String, failureThreshold: Int): Map<String, Any> =
-        getJobHealthSummary(jobId, failureThreshold)
+    fun getHealthSummaries(): List<Map<String, Any>> =
+        scheduler.listAllJobs().map { getJobHealthSummary(it.id) }
 
     /**
      * Alias for [getHealthSummary], matching the aggregate naming style used by
-     * the audit log.
+     * other summary APIs.
      */
-    fun getOverallHealthSummary(failureThreshold: Int = 3): Map<String, Any> =
-        getHealthSummary(failureThreshold)
+    fun getSummary(): Map<String, Any> = getHealthSummary()
 
     /**
-     * Job-specific overall health aliases, matching the naming style used by the
-     * audit log.
+     * Alias for [getJobHealthSummary].
      */
-    fun getOverallHealthSummary(jobId: String): Map<String, Any> =
-        getJobHealthSummary(jobId)
+    fun getSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
 
-    fun getOverallHealthSummary(jobId: String, failureThreshold: Int): Map<String, Any> =
-        getJobHealthSummary(jobId, failureThreshold)
+    /**
+     * Alias for [getJobHealthSummary], matching the aggregate naming style used
+     * by other summary APIs.
+     */
+    fun getHealthSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
+
+    /**
+     * Alias for [getJobHealthSummary] for a single job.
+     */
+    fun getHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> = getJobHealthSummary(jobId, failureThreshold)
+
+    /**
+     * No-arg aggregate alias for [getJobHealthSummary], matching the naming
+     * style used by other summary APIs.
+     */
+    fun getJobHealthSummary(): Map<String, Any> = getHealthSummary()
+
+    /**
+     * Alias for [getJobHealthSummary], matching the job-oriented naming style
+     * used by other summary APIs.
+     */
+    fun getJobSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
 
     /**
      * No-arg aggregate alias for [getJobSummary], matching the naming style used
      * by other summary APIs.
      */
-    fun getJobSummary(): Map<String, Any> = getOverallSummary()
+    fun getJobSummary(): Map<String, Any> = getHealthSummary()
 
     /**
-     * No-arg aggregate alias for [getJobHealthSummary], matching the naming style
-     * used by other summary APIs.
+     * Aggregate alias matching the naming style used by the audit log.
      */
-    fun getJobHealthSummary(): Map<String, Any> = getHealthSummary()
+    fun getOverallHealthSummary(): Map<String, Any> = getHealthSummary()
 
     /**
-     * Threshold-aware aggregate alias for [getJobHealthSummary], matching the
-     * naming style used by the health check manager and audit log.
+     * Aggregate threshold-aware alias matching the naming style used by the audit log.
      */
-    fun getJobHealthSummary(failureThreshold: Int): Map<String, Any> =
-        getHealthSummary(failureThreshold)
+    fun getOverallHealthSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
 
     /**
-     * Threshold-aware alias for the aggregate health summary using the generic
-     * summary naming style.
+     * Aggregate alias matching the naming style used by other components.
      */
-    fun getSummary(failureThreshold: Int): Map<String, Any> =
-        getHealthSummary(failureThreshold)
+    fun getOverallSummary(): Map<String, Any> = getHealthSummary()
 
     /**
-     * Threshold-aware per-job health summary using the generic summary naming
-     * style.
+     * Threshold-aware aggregate alias matching the no-threshold aggregate summary.
      */
-    fun getSummary(jobId: String, failureThreshold: Int): Map<String, Any> =
+    fun getSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
+
+    /**
+     * Threshold-aware alias for [getJobHealthSummary].
+     */
+    fun getSummary(jobId: String, failureThreshold: Double): Map<String, Any> =
         getJobHealthSummary(jobId, failureThreshold)
 
     /**
-     * Threshold-aware aggregate health summary using the job-oriented naming
-     * style.
+     * Threshold-aware aggregate alias matching the job-oriented summary naming.
      */
-    fun getJobSummary(failureThreshold: Int): Map<String, Any> =
-        getHealthSummary(failureThreshold)
+    fun getJobSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
 
     /**
-     * Threshold-aware per-job health summary using the job-oriented naming
-     * style.
+     * Threshold-aware alias for [getJobHealthSummary].
      */
-    fun getJobSummary(jobId: String, failureThreshold: Int): Map<String, Any> =
+    fun getJobSummary(jobId: String, failureThreshold: Double): Map<String, Any> =
         getJobHealthSummary(jobId, failureThreshold)
 
     /**
-     * Threshold-aware aggregate health summary using the overall naming style.
+     * Threshold-aware aggregate alias for [getJobHealthSummary].
      */
-    fun getOverallSummary(failureThreshold: Int): Map<String, Any> =
-        getHealthSummary(failureThreshold)
+    fun getJobHealthSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
 
     /**
-     * Returns health summaries for every tracked job.
+     * Threshold-aware aggregate alias matching the naming style used by other components.
      */
-    fun getHealthSummaries(): List<Map<String, Any>> =
-        getTrackedJobIds().map { getJobHealthSummary(it) }
+    fun getOverallSummary(failureThreshold: Double): Map<String, Any> = getHealthSummary(failureThreshold)
 
     /**
-     * Returns threshold-aware health summaries for every tracked job.
+     * Threshold-aware variant of [getHealthSummaries].
      */
-    fun getHealthSummaries(failureThreshold: Int): List<Map<String, Any>> =
-        getTrackedJobIds().map { getJobHealthSummary(it, failureThreshold) }
+    fun getHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
+        scheduler.listAllJobs().map { getJobHealthSummary(it.id, failureThreshold) }
 
     /**
      * Additional consistent health summary aliases.
      */
     fun getJobHealthSummaries(): List<Map<String, Any>> = getHealthSummaries()
 
-    fun getJobHealthSummaries(failureThreshold: Int): List<Map<String, Any>> =
+    fun getJobHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
         getHealthSummaries(failureThreshold)
 
+    fun getUnhealthyJobs(failureThreshold: Double): Set<String> {
+        return scheduler.listAllJobs()
+            .filter { job ->
+                val stats = job.getStatistics()
+                val total = stats.totalAttempts
+                val failureRate = stats.failureRate
+                total >= minAttemptsForHealthCheck && failureRate > failureThreshold
+            }
+            .map { it.id }
+            .toSet()
+    }
+
     /**
-     * Alias for [clearAll], matching the clearing convention used by other
-     * components.
+     * Alias for [getJobHealthSummary] for a single job, matching the overall
+     * health naming style used by the other tracking components.
      */
-    fun clear(): Unit = clearAll()
+    fun getOverallHealthSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
+
+    /**
+     * Threshold-aware alias for [getJobHealthSummary], matching the overall
+     * health naming style used by the other tracking components.
+     */
+    fun getOverallHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> =
+        getJobHealthSummary(jobId, failureThreshold)
 }
