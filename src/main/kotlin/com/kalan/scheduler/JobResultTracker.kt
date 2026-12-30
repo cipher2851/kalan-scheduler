@@ -309,6 +309,16 @@ class JobResultTracker : JobResultListener {
         getHealthSummary(failureThreshold)
 
     /**
+     * Job-specific overall health aliases, matching the naming style used by the
+     * audit log.
+     */
+    fun getOverallHealthSummary(jobId: String): Map<String, Any> =
+        getJobHealthSummary(jobId)
+
+    fun getOverallHealthSummary(jobId: String, failureThreshold: Int): Map<String, Any> =
+        getJobHealthSummary(jobId, failureThreshold)
+
+    /**
      * No-arg aggregate alias for [getJobSummary], matching the naming style used
      * by other summary APIs.
      */
@@ -376,10 +386,6 @@ class JobResultTracker : JobResultListener {
     /**
      * Additional consistent health summary aliases.
      */
-    fun getSummary(jobId: String): Map<String, Any> = getJobSummary(jobId)
-
-    fun getOverallSummary(): Map<String, Any> = getOverallSummary()
-
     fun getJobHealthSummaries(): List<Map<String, Any>> = getHealthSummaries()
 
     fun getJobHealthSummaries(failureThreshold: Int): List<Map<String, Any>> =
