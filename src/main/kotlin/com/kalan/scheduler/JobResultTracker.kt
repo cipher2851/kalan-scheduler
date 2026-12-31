@@ -5,15 +5,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Logger
 
 /**
- * Actively monitors the health of jobs and triggers callbacks when a job becomes unhealthy.
+ * Tracks job execution results and exposes health summaries for the jobs known
+ * to the scheduler.
  */
-class JobHealthCheckManager(
+class JobResultTracker(
     private val scheduler: KalanScheduler,
     private val checkIntervalMs: Long = 60000,
     private val failureThreshold: Double = 0.5,
     private val minAttemptsForHealthCheck: Int = 5
 ) {
-    private val logger = Logger.getLogger(JobHealthCheckManager::class.java.name)
+    private val logger = Logger.getLogger(JobResultTracker::class.java.name)
     private val isRunning = AtomicBoolean(false)
     private val healthListeners = java.util.concurrent.CopyOnWriteArrayList<JobHealthListener>()
     private val unhealthyJobs = ConcurrentHashMap.newKeySet<String>()
