@@ -428,6 +428,39 @@ class JobExecutionAuditLog(maxLogSize: Int = 1000) {
     fun getJobHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
         getHealthSummaries(failureThreshold)
 
+    fun getHealthStatus(jobId: String): JobHealth =
+        if (getJobHealthSummary(jobId)["healthy"] == true) JobHealth.HEALTHY else JobHealth.UNHEALTHY
+
+    fun getHealthStatus(jobId: String, failureThreshold: Double): JobHealth =
+        if (getJobHealthSummary(jobId, failureThreshold)["healthy"] == true) JobHealth.HEALTHY else JobHealth.UNHEALTHY
+
+    fun isJobHealthy(jobId: String): Boolean = getHealthStatus(jobId) == JobHealth.HEALTHY
+
+    fun isJobHealthy(jobId: String, failureThreshold: Double): Boolean =
+        getJobHealthSummary(jobId, failureThreshold)["healthy"] == true
+
+    fun getHealthyJobs(): Set<String> = getHealthyJobs(0.5)
+
+    fun getHealthyJobs(failureThreshold: Double): Set<String> =
+        logs.map { it.jobId }.distinct().filter { jobId ->
+            getJobHealthSummary(jobId, failureThreshold)["healthy"] == true
+        }.toSet()
+
+    fun getUnhealthyJobs(): Set<String> = getUnhealthyJobs(0.5)
+
+    fun getUnhealthyJobs(failureThreshold: Double): Set<String> =
+        logs.map { it.jobId }.distinct().filter { jobId ->
+            getJobHealthSummary(jobId, failureThreshold)["healthy"] != true
+        }.toSet()
+
+    fun getHealthyJobIds(): Set<String> = getHealthyJobs()
+
+    fun getHealthyJobIds(failureThreshold: Double): Set<String> = getHealthyJobs(failureThreshold)
+
+    fun getUnhealthyJobIds(): Set<String> = getUnhealthyJobs()
+
+    fun getUnhealthyJobIds(failureThreshold: Double): Set<String> = getUnhealthyJobs(failureThreshold)
+
     fun clear() {
         logs.clear()
         totalProcessed.set(0)

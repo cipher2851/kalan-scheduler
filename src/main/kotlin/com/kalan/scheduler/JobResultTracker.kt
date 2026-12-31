@@ -99,6 +99,18 @@ class JobResultTracker(
         return allJobIds.filter { !unhealthyJobs.contains(it) }.toSet()
     }
 
+    fun getHealthyJobs(failureThreshold: Double): Set<String> {
+        return scheduler.listAllJobs()
+            .filter { job ->
+                val stats = job.getStatistics()
+                val total = stats.totalAttempts
+                val failureRate = stats.failureRate
+                total < minAttemptsForHealthCheck || failureRate <= failureThreshold
+            }
+            .map { it.id }
+            .toSet()
+    }
+
     fun getHealthSummary(): Map<String, Any> {
         val jobs = scheduler.listAllJobs()
         val unhealthy = getUnhealthyJobs()

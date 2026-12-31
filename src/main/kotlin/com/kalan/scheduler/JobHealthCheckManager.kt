@@ -98,6 +98,18 @@ class JobHealthCheckManager(
         return allJobIds.filter { !unhealthyJobs.contains(it) }.toSet()
     }
 
+    fun getHealthyJobs(failureThreshold: Double): Set<String> {
+        return scheduler.listAllJobs()
+            .filter { job ->
+                val stats = job.getStatistics()
+                val total = stats.totalAttempts
+                val failureRate = stats.failureRate
+                total < minAttemptsForHealthCheck || failureRate <= failureThreshold
+            }
+            .map { it.id }
+            .toSet()
+    }
+
     fun getHealthSummary(): Map<String, Any> {
         val jobs = scheduler.listAllJobs()
         val unhealthy = getUnhealthyJobs()
@@ -339,6 +351,19 @@ class JobHealthCheckManager(
             .map { it.id }
             .toSet()
     }
+
+    /**
+     * Alias for [getJobHealthSummary] for a single job, matching the overall
+     * health naming style used by the other tracking components.
+     */
+    fun getOverallHealthSummary(jobId: String): Map<String, Any> = getJobHealthSummary(jobId)
+
+    /**
+     * Threshold-aware alias for [getJobHealthSummary], matching the overall
+     * health naming style used by the other tracking components.
+     */
+    fun getOverallHealthSummary(jobId: String, failureThreshold: Double): Map<String, Any> =
+        getJobHealthSummary(jobId, failureThreshold)
 }
 
 /**
