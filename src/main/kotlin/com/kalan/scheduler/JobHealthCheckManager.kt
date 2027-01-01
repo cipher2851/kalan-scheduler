@@ -110,6 +110,10 @@ class JobHealthCheckManager(
             .toSet()
     }
 
+    fun getHealthyJobIds(): Set<String> = getHealthyJobs()
+
+    fun getHealthyJobIds(failureThreshold: Double): Set<String> = getHealthyJobs(failureThreshold)
+
     fun getHealthSummary(): Map<String, Any> {
         val jobs = scheduler.listAllJobs()
         val unhealthy = getUnhealthyJobs()
@@ -157,6 +161,22 @@ class JobHealthCheckManager(
     }
 
     fun getUnhealthyJobs(): Set<String> = unhealthyJobs.toSet()
+
+    fun getUnhealthyJobIds(): Set<String> = getUnhealthyJobs()
+
+    fun getUnhealthyJobIds(failureThreshold: Double): Set<String> = getUnhealthyJobs(failureThreshold)
+
+    fun getUnhealthyJobs(failureThreshold: Double): Set<String> {
+        return scheduler.listAllJobs()
+            .filter { job ->
+                val stats = job.getStatistics()
+                val total = stats.totalAttempts
+                val failureRate = stats.failureRate
+                total >= minAttemptsForHealthCheck && failureRate > failureThreshold
+            }
+            .map { it.id }
+            .toSet()
+    }
 
     /**
      * Returns a detailed health summary for a single job. Jobs that have not been
