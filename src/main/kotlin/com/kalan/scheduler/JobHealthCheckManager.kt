@@ -360,18 +360,6 @@ class JobHealthCheckManager(
     fun getJobHealthSummaries(failureThreshold: Double): List<Map<String, Any>> =
         getHealthSummaries(failureThreshold)
 
-    fun getUnhealthyJobs(failureThreshold: Double): Set<String> {
-        return scheduler.listAllJobs()
-            .filter { job ->
-                val stats = job.getStatistics()
-                val total = stats.totalAttempts
-                val failureRate = stats.failureRate
-                total >= minAttemptsForHealthCheck && failureRate > failureThreshold
-            }
-            .map { it.id }
-            .toSet()
-    }
-
     /**
      * Alias for [getJobHealthSummary] for a single job, matching the overall
      * health naming style used by the other tracking components.

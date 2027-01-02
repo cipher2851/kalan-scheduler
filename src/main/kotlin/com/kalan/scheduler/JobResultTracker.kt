@@ -111,6 +111,10 @@ class JobResultTracker(
             .toSet()
     }
 
+    fun getHealthyJobIds(): Set<String> = getHealthyJobs()
+
+    fun getHealthyJobIds(failureThreshold: Double): Set<String> = getHealthyJobs(failureThreshold)
+
     fun getHealthSummary(): Map<String, Any> {
         val jobs = scheduler.listAllJobs()
         val unhealthy = getUnhealthyJobs()
@@ -158,6 +162,8 @@ class JobResultTracker(
     }
 
     fun getUnhealthyJobs(): Set<String> = unhealthyJobs.toSet()
+
+    fun getUnhealthyJobIds(): Set<String> = getUnhealthyJobs()
 
     /**
      * Returns a detailed health summary for a single job. Jobs that have not been
@@ -352,6 +358,8 @@ class JobResultTracker(
             .map { it.id }
             .toSet()
     }
+
+    fun getUnhealthyJobIds(failureThreshold: Double): Set<String> = getUnhealthyJobs(failureThreshold)
 
     /**
      * Alias for [getJobHealthSummary] for a single job, matching the overall
